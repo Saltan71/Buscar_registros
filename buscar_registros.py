@@ -2,6 +2,9 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 from io import BytesIO, StringIO
+from openpyxl import Workbook
+from openpyxl.utils.dataframe import dataframe_to_rows
+from openpyxl.styles import Alignment
 import warnings
 warnings.filterwarnings('ignore')
 
@@ -11,6 +14,96 @@ st.set_page_config(
     page_icon="🔍",
     layout="wide"
 )
+
+def create_excel_with_autofit(df):
+    """
+    Crea un archivo Excel con autoajuste de columnas
+    """
+    # Crear workbook y worksheet
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Resultados"
+    
+    # Añadir los datos del dataframe
+    for r in dataframe_to_rows(df, index=False, header=True):
+        ws.append(r)
+    
+    # Autoajustar el ancho de las columnas
+    for column in ws.columns:
+        max_length = 0
+        column_letter = column[0].column_letter
+        
+        for cell in column:
+            try:
+                if len(str(cell.value)) > max_length:
+                    max_length = len(str(cell.value))
+            except:
+                pass
+        
+        # Ajustar el ancho (con un límite máximo y mínimo)
+        adjusted_width = min(max_length + 2, 50)  # Máximo 50 caracteres
+        adjusted_width = max(adjusted_width, 8)    # Mínimo 8 caracteres
+        ws.column_dimensions[column_letter].width = adjusted_width
+    
+    # Guardar en BytesIO
+    output = BytesIO()
+    wb.save(output)
+    output.seek(0)
+    
+    return output
+
+def create_excel_with_autofit_and_format(df):
+    """
+    Versión mejorada con formato adicional
+    """
+    # Crear workbook y worksheet
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Resultados"
+    
+    # Añadir los datos del dataframe
+    for r in dataframe_to_rows(df, index=False, header=True):
+        ws.append(r)
+    
+    # Formato para encabezados
+    header_font = openpyxl.styles.Font(bold=True)
+    header_fill = openpyxl.styles.PatternFill(start_color="366092", end_color="366092", fill_type="solid")
+    header_font_color = openpyxl.styles.Font(bold=True, color="FFFFFF")
+    
+    # Aplicar formato a los encabezados (primera fila)
+    for cell in ws[1]:
+        cell.font = header_font_color
+        cell.fill = header_fill
+        cell.alignment = Alignment(horizontal='center')
+    
+    # Autoajustar el ancho de las columnas
+    for column in ws.columns:
+        max_length = 0
+        column_letter = column[0].column_letter
+        
+        for cell in column:
+            try:
+                if len(str(cell.value)) > max_length:
+                    max_length = len(str(cell.value))
+            except:
+                pass
+        
+        # Ajustar el ancho (con límites)
+        adjusted_width = min(max_length + 2, 50)
+        adjusted_width = max(adjusted_width, 8)
+        ws.column_dimensions[column_letter].width = adjusted_width
+    
+    # Aplicar alineación a todas las celdas
+    for row in ws.iter_rows():
+        for cell in row:
+            cell.alignment = Alignment(horizontal='left', vertical='center')
+    
+    # Guardar en BytesIO
+    output = BytesIO()
+    wb.save(output)
+    output.seek(0)
+    
+    return output
 
 def load_file(uploaded_file):
     """Carga diferentes formatos de archivo (sin ODS)"""
@@ -173,10 +266,10 @@ def main():
         - **Principal:** CSV
         - **Búsqueda:** CSV, Excel, TXT
         
-        ### Formatos NO soportados:
-        - ODS (OpenDocument)
-        - XML
-        - JSON
+        ### Características:
+        - ✅ Autoajuste de columnas en Excel
+        - ✅ Formato mejorado para encabezados
+        - ✅ Múltiples formatos de descarga
         """)
         
         st.markdown("---")
@@ -382,7 +475,7 @@ def main():
                                     with col_m2:
                                         st.metric("Valores buscados", len(valores_buscar))
                                     with col_m3:
-                                        porcentaje = (len(resultados) / len(valores_buscar)) * 100
+                                        porcentaje = (len(resultados) / len(valores_buscar)) * 100 if len(valores_buscar) > 0 else 0
                                         st.metric("Efectividad", f"{porcentaje:.1f}%")
                                     
                                     # Mostrar resultados
@@ -405,17 +498,28 @@ def main():
                                         )
                                     
                                     with col_d2:
-                                        # Excel
-                                        output = BytesIO()
-                                        with pd.ExcelWriter(output, engine='openpyxl') as writer:
-                                            resultados.to_excel(writer, index=False, sheet_name='Resultados')
-                                        st.download_button(
-                                            label="📥 Descargar como Excel",
-                                            data=output.getvalue(),
-                                            file_name="resultados_busqueda.xlsx",
-                                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                                            use_container_width=True
-                                        )
+                                        # Excel con autoajuste
+                                        try:
+                                            excel_data = create_excel_with_autofit(resultados)
+                                            st.download_button(
+                                                label="📥 Descargar como Excel (autoajuste)",
+                                                data=excel_data,
+                                                file_name="resultados_busqueda.xlsx",
+                                                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                                use_container_width=True
+                                            )
+                                        except Exception as e:
+                                            st.error(f"Error al crear Excel: {e}")
+                                            # Fallback a método estándar
+                                            output = BytesIO()
+                                            with pd.ExcelWriter(output, engine='openpyxl') as writer:
+                                                resultados.to_excel(writer, index=False, sheet_name='Resultados')
+                                            st.download_button(
+                                                label="📥 Descargar como Excel (estándar)",
+                                                data=output.getvalue(),
+                                                file_name="resultados_busqueda.xlsx",
+                                                use_container_width=True
+                                            )
                                     
                                     # Valores no encontrados
                                     encontrados = resultados[search_column].astype(str).tolist()
