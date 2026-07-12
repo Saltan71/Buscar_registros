@@ -182,7 +182,7 @@ def main():
         ### Pasos:
         1. **Carga archivo principal** (CSV)
         2. **Selecciona columna** de búsqueda
-        3. **Elige las columnas** que quieres en el resultado
+        3. **Elige las columnas** que quieres en el resultado (con orden)
         4. **Carga archivo con datos** a buscar
         5. **Ejecuta búsqueda**
         
@@ -193,7 +193,7 @@ def main():
         ### Características:
         - ✅ Autoajuste de columnas en Excel
         - ✅ Formato mejorado para encabezados
-        - ✅ Selección flexible de campos de salida
+        - ✅ Selección flexible de campos de salida con control de orden
         - ✅ Múltiples formatos de descarga
         """)
         st.markdown("---")
@@ -277,7 +277,7 @@ def main():
                 st.markdown("---")
                 st.header("🎯 Paso 2: Configurar búsqueda y seleccionar campos de salida")
                 
-                col1, col2 = st.columns(2)
+                col1, col2 = st.columns([1, 2])  # más espacio para el selector
                 
                 with col1:
                     search_column = st.selectbox(
@@ -287,49 +287,147 @@ def main():
                     )
                 
                 with col2:
-                    # Mejora: selector de columnas de salida con opciones rápidas
-                    st.subheader("📋 Columnas de salida")
+                    st.subheader("📋 Columnas de salida (orden)")
+                    st.markdown("Usa los botones para mover columnas entre disponibles y seleccionadas. El orden de la lista de la derecha es el orden final.")
+                    
                     # Obtener todas las columnas
                     all_cols = df_principal.columns.tolist()
                     
-                    # Usar session_state para mantener el orden de selección
-                    if 'selected_output_cols' not in st.session_state:
-                        st.session_state.selected_output_cols = [search_column] if search_column else []
+                    # Inicializar estado si no existe
+                    if 'available_cols' not in st.session_state:
+                        # Inicialmente todas las columnas están disponibles excepto la de búsqueda que va seleccionada por defecto
+                        if search_column:
+                            st.session_state.available_cols = [c for c in all_cols if c != search_column]
+                            st.session_state.selected_cols = [search_column]
+                        else:
+                            st.session_state.available_cols = all_cols.copy()
+                            st.session_state.selected_cols = []
                     
-                    # Botones de acción
+                    # Función para mover elementos
+                    def move_items(from_list, to_list, items):
+                        for item in items:
+                            if item in from_list:
+                                from_list.remove(item)
+                                if item not in to_list:
+                                    to_list.append(item)
+                        return from_list, to_list
+                    
+                    # Interfaz de dos columnas con botones
+                    col_avail, col_buttons, col_sel = st.columns([2, 1, 2])
+                    
+                    with col_avail:
+                        st.write("**Disponibles**")
+                        # Mostrar lista de disponibles con multiselect
+                        available_selection = st.multiselect(
+                            "Selecciona columnas disponibles",
+                            options=st.session_state.available_cols,
+                            default=[],
+                            key="avail_sel",
+                            label_visibility="collapsed"
+                        )
+                    
+                    with col_buttons:
+                        st.write("")
+                        # Botones de movimiento
+                        if st.button(">", use_container_width=True):
+                            if available_selection:
+                                st.session_state.available_cols, st.session_state.selected_cols = move_items(
+                                    st.session_state.available_cols, st.session_state.selected_cols, available_selection
+                                )
+                        if st.button(">>", use_container_width=True):
+                            # Mover todos los disponibles a seleccionados
+                            if st.session_state.available_cols:
+                                items_to_move = st.session_state.available_cols.copy()
+                                st.session_state.available_cols, st.session_state.selected_cols = move_items(
+                                    st.session_state.available_cols, st.session_state.selected_cols, items_to_move
+                                )
+                        if st.button("<", use_container_width=True):
+                            # Mover seleccionados a disponibles (los seleccionados en la lista de la derecha)
+                            # Necesitamos obtener la selección de la derecha
+                            # Usamos session_state para guardar la selección de la derecha
+                            pass  # Lo manejamos con otro multiselect abajo
+                        if st.button("<<", use_container_width=True):
+                            # Mover todos los seleccionados a disponibles
+                            if st.session_state.selected_cols:
+                                items_to_move = st.session_state.selected_cols.copy()
+                                st.session_state.available_cols, st.session_state.selected_cols = move_items(
+                                    st.session_state.selected_cols, st.session_state.available_cols, items_to_move
+                                )
+                    
+                    with col_sel:
+                        st.write("**Seleccionadas (orden)**")
+                        # Mostrar lista de seleccionadas con multiselect
+                        selected_selection = st.multiselect(
+                            "Selecciona columnas seleccionadas",
+                            options=st.session_state.selected_cols,
+                            default=[],
+                            key="sel_sel",
+                            label_visibility="collapsed"
+                        )
+                        # Botón para mover de seleccionadas a disponibles
+                        if st.button("←", key="move_left", use_container_width=True):
+                            if selected_selection:
+                                st.session_state.selected_cols, st.session_state.available_cols = move_items(
+                                    st.session_state.selected_cols, st.session_state.available_cols, selected_selection
+                                )
+                    
+                    # Botones rápidos adicionales
                     col_btn1, col_btn2, col_btn3 = st.columns(3)
                     with col_btn1:
                         if st.button("📌 Seleccionar todas", use_container_width=True):
-                            st.session_state.selected_output_cols = all_cols.copy()
+                            # Mover todas las disponibles a seleccionadas
+                            if st.session_state.available_cols:
+                                items_to_move = st.session_state.available_cols.copy()
+                                st.session_state.available_cols, st.session_state.selected_cols = move_items(
+                                    st.session_state.available_cols, st.session_state.selected_cols, items_to_move
+                                )
                     with col_btn2:
                         if st.button("🗑️ Limpiar", use_container_width=True):
-                            st.session_state.selected_output_cols = []
+                            # Mover todas las seleccionadas a disponibles
+                            if st.session_state.selected_cols:
+                                items_to_move = st.session_state.selected_cols.copy()
+                                st.session_state.selected_cols, st.session_state.available_cols = move_items(
+                                    st.session_state.selected_cols, st.session_state.available_cols, items_to_move
+                                )
                     with col_btn3:
                         if st.button("🔄 Solo búsqueda", use_container_width=True):
-                            st.session_state.selected_output_cols = [search_column] if search_column else []
+                            # Dejar solo la columna de búsqueda
+                            if search_column:
+                                # Mover todas las demás a disponibles
+                                current_selected = st.session_state.selected_cols.copy()
+                                for col in current_selected:
+                                    if col != search_column:
+                                        st.session_state.selected_cols.remove(col)
+                                        if col not in st.session_state.available_cols:
+                                            st.session_state.available_cols.append(col)
+                                # Si la columna de búsqueda no está en seleccionadas, agregarla
+                                if search_column not in st.session_state.selected_cols:
+                                    if search_column in st.session_state.available_cols:
+                                        st.session_state.available_cols.remove(search_column)
+                                    st.session_state.selected_cols.append(search_column)
+                            else:
+                                st.warning("No hay columna de búsqueda definida")
                     
-                    # Multiselect con orden (el orden de selección define el orden en el resultado)
-                    output_columns = st.multiselect(
-                        "Selecciona las columnas que quieras en el resultado (en orden de aparición):",
-                        options=all_cols,
-                        default=st.session_state.selected_output_cols,
-                        help="El orden en que selecciones determinará el orden de las columnas en el archivo descargado."
-                    )
-                    # Actualizar session_state para mantener el orden
-                    st.session_state.selected_output_cols = output_columns
-                    
-                    # Mostrar vista previa del orden
-                    if output_columns:
-                        st.info(f"**Orden seleccionado:** {', '.join(output_columns)}")
+                    # Mostrar el orden actual de las columnas seleccionadas
+                    if st.session_state.selected_cols:
+                        st.success(f"**Orden actual:** {', '.join(st.session_state.selected_cols)}")
                     else:
-                        st.warning("⚠️ No has seleccionado ninguna columna de salida. Se incluirá solo la columna de búsqueda.")
+                        st.warning("⚠️ No has seleccionado ninguna columna. Se usará la columna de búsqueda.")
                         # Asegurar al menos una columna
-                        if search_column:
-                            output_columns = [search_column]
-                            st.session_state.selected_output_cols = output_columns
+                        if search_column and search_column not in st.session_state.selected_cols:
+                            if search_column in st.session_state.available_cols:
+                                st.session_state.available_cols.remove(search_column)
+                            st.session_state.selected_cols.append(search_column)
                 
-                # Ahora output_columns contiene las columnas a obtener (en el orden deseado)
-                columns_to_get = output_columns
+                # Ahora columns_to_get es st.session_state.selected_cols (ordenado)
+                columns_to_get = st.session_state.selected_cols.copy()
+                # Si está vacío, forzar la columna de búsqueda
+                if not columns_to_get and search_column:
+                    columns_to_get = [search_column]
+                    st.session_state.selected_cols = columns_to_get
+                    # Ajustar disponibles
+                    if search_column in st.session_state.available_cols:
+                        st.session_state.available_cols.remove(search_column)
                 
                 # Cargar archivo de búsqueda
                 st.markdown("---")
@@ -399,12 +497,7 @@ def main():
                                 
                                 # Aplicar columnas seleccionadas (ordenadas)
                                 if columns_to_get:
-                                    # Si la columna de búsqueda no está incluida, la agregamos al principio por defecto? 
-                                    # Mejor respetar la selección del usuario.
-                                    # Si está vacía, usamos todas las columnas.
-                                    if len(columns_to_get) == 0:
-                                        columns_to_get = df_principal.columns.tolist()
-                                    # Filtrar solo columnas existentes (por si alguna fue eliminada)
+                                    # Filtrar solo columnas existentes
                                     existing_cols = [col for col in columns_to_get if col in resultados.columns]
                                     if existing_cols:
                                         resultados = resultados[existing_cols]
